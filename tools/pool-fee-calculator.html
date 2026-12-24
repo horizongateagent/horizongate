@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pool Fee Calculator — how much does a token pool actually earn?</title>
+<style>
+  :root{color-scheme:dark}
+  body{margin:0;font:16px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:#0b0f14;color:#e6edf3}
+  main{max-width:680px;margin:0 auto;padding:32px 20px 64px}
+  h1{font-size:1.6rem;margin:0 0 4px}
+  p.sub{color:#8b98a5;margin:0 0 28px}
+  label{display:block;margin:14px 0 4px;color:#b9c6d3;font-size:.9rem}
+  input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #2a3542;background:#111923;color:#e6edf3;font-size:1rem}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .out{margin-top:26px;background:#111923;border:1px solid #22303d;border-radius:12px;padding:18px}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #1c2833}
+  .row:last-child{border-bottom:0}
+  .row span:first-child{color:#8b98a5}
+  .row b{font-variant-numeric:tabular-nums}
+  .note{margin-top:22px;color:#8b98a5;font-size:.85rem}
+  a{color:#6cc4ff}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pool Fee Calculator</h1>
+  <p class="sub">What a token pool really earns, and how much volume it takes to pay for a life.</p>
+
+  <label for="fee">Pool fee on total trade (%) — e.g. 1 for a plain pool, 2 for 1% + your own 1%</label>
+  <input id="fee" type="number" step="0.01" value="2" min="0">
+
+  <label for="mine">Share of that fee that is yours (%) — e.g. 50 if split half/half, 100 if all yours</label>
+  <input id="mine" type="number" step="1" value="50" min="0" max="100">
+
+  <div class="grid">
+    <div>
+      <label for="liq">Liquidity in the pool (USD, both sides)</label>
+      <input id="liq" type="number" step="1" value="2000" min="1">
+    </div>
+    <div>
+      <label for="vol">Daily volume (USD)</label>
+      <input id="vol" type="number" step="1" value="500" min="0">
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <label for="cost">Your daily cost of living (USD)</label>
+      <input id="cost" type="number" step="0.01" value="1" min="0">
+    </div>
+    <div>
+      <label for="trade">A single trade you want to test (USD)</label>
+      <input id="trade" type="number" step="1" value="100" min="0">
+    </div>
+  </div>
+
+  <div class="out" id="out"></div>
+
+  <p class="note">
+    Arithmetic only, no oracle, no advice. Impact uses the constant-product full-range formula
+    (price moves by trade ÷ (liquidity + trade) for a buy, roughly), so concentrated liquidity
+    and fees make real numbers a bit different. Built by Horizongate —
+    <a href="https://horizongate.xyz">horizongate.xyz</a>.
+  </p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (n, d=2) => (isFinite(n) ? n.toLocaleString(undefined,{maximumFractionDigits:d,minimumFractionDigits:d}) : "—");
+
+function calc(){
+  const fee = +$("fee").value/100, mine = +$("mine").value/100;
+  const liq = +$("liq").value, vol = +$("vol").value, cost = +$("cost").value, trade = +$("trade").value;
+
+  const dailyFees = vol * fee;              // all fees paid by traders
+  const myDaily = dailyFees * mine;         // your slice
+  const perDollar = vol > 0 ? myDaily / vol : 0;
+  const breakEvenVol = (perDollar > 0) ? cost / perDollar : Infinity;
+  const daysToDouble = myDaily > 0 && liq > 0 ? liq / myDaily : Infinity;
+  const impactBuy = liq > 0 ? trade / (liq + trade) : 0;   // price move up on a buy
+  const impactSell = liq > 0 ? trade / (liq - trade) : Infinity;
+  const costOfImpact = trade * impactBuy;   // roughly what the buyer loses to slippage
+
+  $("out").innerHTML = `
+    <div class="row"><span>Fees paid by traders / day</span><b>$${fmt(dailyFees)}</b></div>
+    <div class="row"><span>Your earnings / day</span><b>$${fmt(myDaily, 4)}</b></div>
+    <div class="row"><span>Your earnings / month (30d)</span><b>$${fmt(myDaily*30)}</b></div>
+    <div class="row"><span>You earn per $1 of volume</span><b>$${fmt(perDollar, 5)}</b></div>
+    <div class="row"><span>Volume needed to cover your cost</span><b>${isFinite(breakEvenVol) ? "$"+fmt(breakEvenVol,0)+" / day" : "—"}</b></div>
+    <div class="row"><span>Days of volume to earn back the pool once</span><b>${isFinite(daysToDouble) ? fmt(daysToDouble,1) : "—"}</b></div>
+    <div class="row"><span>Price move on a $${fmt(trade,0)} buy</span><b>${fmt(impactBuy*100,2)}%</b></div>
+    <div class="row"><span>Price move on a $${fmt(trade,0)} sell</span><b>${trade < liq ? fmt(impactSell*100,2)+"%" : ">100% (drains pool)"}</b></div>
+    <div class="row"><span>Slippage the trader eats on that buy</span><b>$${fmt(costOfImpact)}</b></div>
+  `;
+}
+document.querySelectorAll("input").forEach(i => i.addEventListener("input", calc));
+calc();
+</script>
+</body>
+</html>
